@@ -1,200 +1,230 @@
-# 📁 Sistema de Archivos Virtual - Proyecto de Sistemas Operativos
+# 📁 Sistema de Archivos Virtual (VFS) Basado en Nodos-i - Proyecto de Sistemas Operativos
 
 ## 📋 Descripción General
 
-Este proyecto implementa un **sistema de archivos virtual en espacio de usuario** que simula el comportamiento de un disco duro mediante un archivo contenedor. El sistema permite crear, copiar, listar y eliminar archivos dentro de un disco virtual de 100MB, utilizando una estructura de **i-nodos con redireccionamiento múltiple** para gestionar el almacenamiento de bloques.
+Este proyecto implementa un **sistema de archivos virtual plano en espacio de usuario** que simula el comportamiento de un medio de almacenamiento secundario mediante un archivo binario contenedor (`.vfs`). El sistema permite formatear discos virtuales, copiar archivos desde y hacia el sistema anfitrión, listar el inventario y eliminar archivos, utilizando **nodos-i con redireccionamiento multinivel**, **mapas de bits** y **acceso directo por bloque** (`fseek` / `fread` / `fwrite`) sin cargar el disco completo en memoria RAM.
 
 ## 🎯 Objetivo del Proyecto
 
 Desarrollar un sistema de archivos funcional que demuestre los conceptos fundamentales de gestión de almacenamiento persistente:
-- Abstracción de disco mediante archivo contenedor
-- Gestión de bloques de datos
-- Estructura de i-nodos con punteros directos e indirectos
-- Operaciones básicas de archivos (crear, copiar, listar, eliminar)
-- Manejo de espacio libre mediante mapa de bits
+
+- Abstracción de disco mediante archivo contenedor binario
+- Gestión de bloques de tamaño fijo de 1 KB mediante acceso directo (`fseek`/`fread`/`fwrite`)
+- Estructura de nodos-i con apuntadores directos, indirecto simple e indirecto doble
+- Operaciones básicas de archivos (`formatear`, `copiar rv/vr`, `listar`, `borrar`)
+- Manejo de espacio libre mediante mapas de bits independientes (nodos-i y bloques de datos)
 
 ## 🏗️ Arquitectura del Sistema
 
 ### Especificaciones Técnicas
 
-| Parámetro | Valor |
-|-----------|-------|
-| **Tamaño del disco virtual** | 100 MB (102,400 KB) |
-| **Tamaño de bloque** | 1 KB (1024 bytes) |
-| **Total de bloques** | 102,400 bloques |
-| **Tamaño de puntero** | 4 bytes (32 bits) |
-| **Punteros por bloque indirecto** | 256 punteros |
+| Parámetro                         | Valor                      |
+| --------------------------------- | -------------------------- |
+| **Tamaño de bloque ($B$)**        | 1 KB (1,024 bytes)         |
+| **Tamaño de apuntador**           | 4 bytes (`uint32_t`)       |
+| **Apuntadores por bloque índice** | 256 apuntadores            |
+| **Total de nodos-i ($I$)**        | 128 nodos-i (64 bytes c/u) |
+| **Longitud máxima de nombre**     | 27 caracteres + `'\0'`     |
+| **Capacidad máxima por archivo**  | 65,802 bloques (~64.26 MB) |
 
-### Estructura del I-nodo
+### Estructura del Nodo-i (`struct Inodo` — 64 bytes)
 
-Cada archivo tiene su propio i-nodo con la siguiente estructura:
+Cada archivo tiene su propio nodo-i con la siguiente estructura:
+
+```text
+┌────────────────────────────────────────────────┐
+│              METADATOS (16 bytes)              │
+│  - Estado de ocupación (1 bit: 0 o 1)          │
+│  - Bloques de datos asignados (31 bits)        │
+│  - Tamaño exacto en bytes (uint32_t)           │
+│  - Marca de tiempo de creación (int64_t)       │
+├────────────────────────────────────────────────┤
+│        10 APUNTADORES DIRECTOS (40 bytes)      │
+│  - Apuntan directamente a bloques de datos     │
+│  - Capacidad: 10 KB                            │
+├────────────────────────────────────────────────┤
+│      1 APUNTADOR INDIRECTO SIMPLE (4 bytes)    │
+│  - Apunta a bloque índice con 256 apuntadores  │
+│  - Capacidad: 256 KB                           │
+├────────────────────────────────────────────────┤
+│      1 APUNTADOR INDIRECTO DOBLE (4 bytes)     │
+│  - Apunta a bloque índice L1 (256 apuntadores) │
+│  - Cada uno apunta a bloque L2 (256 punteros)  │
+│  - Capacidad: 64 MB (65,536 bloques)           │
+└────────────────────────────────────────────────┘
 ```
-┌─────────────────────────────────────┐
-│         METADATOS (128 bytes)       │
-│  - Tipo de archivo                  │
-│  - Permisos                         │
-│  - Tamaño en bytes                  │
-│  - Fechas (creación, modificación)  │
-│  - Contador de enlaces              │
-├─────────────────────────────────────┤
-│    10 PUNTEROS DIRECTOS (40 bytes)  │
-│  - Apuntan directamente a bloques   │
-│  - Capacidad: 10 KB                 │
-├─────────────────────────────────────┤
-│  1 PUNTERO INDIRECTO SIMPLE         │
-│  - Apunta a bloque con 256 punteros │
-│  - Capacidad: 256 KB                │
-├─────────────────────────────────────┤
-│  1 PUNTERO INDIRECTO DOBLE          │
-│  - Apunta a bloque con 256 punteros │
-│  - Cada uno apunta a otro bloque    │
-│  - Capacidad: 64 MB                 │
-└─────────────────────────────────────┘
 
-**Capacidad máxima por archivo:** ~64.26 MB
+**Capacidad máxima por archivo:** $10 + 256 + (256 \times 256) = 65,802\text{ bloques} \approx 64.26\text{ MB}$
 
 ### Layout del Disco Virtual
 
-El archivo `.disc` se organiza internamente así:
+El archivo `.vfs` se organiza internamente en **6 regiones contiguas** a partir del bloque `0`:
 
-┌─────────────────────────────────────┐
-│ Bloque 0: SUPERBLOQUE               │
-│ - Magic number                       │
-│ - Tamaño total del disco             │
-│ - Tamaño de bloque                   │
-│ - Número total de bloques            │
-│ - Ubicación de tabla de i-nodos      │
-│ - Ubicación del mapa de bits         │
-├─────────────────────────────────────┤
-│ Bloques 1-10: TABLA DE I-NODOS      │
-│ - Almacena todos los i-nodos         │
-│ - Cada i-nodo: 256 bytes             │
-├─────────────────────────────────────┤
-│ Bloques 11-20: MAPA DE BITS         │
-│ - 1 bit por bloque                   │
-│ - 1 = ocupado, 0 = libre             │
-├─────────────────────────────────────┤
-│ Bloque 21: DIRECTORIO RAÍZ          │
-│ - Lista de entradas [nombre, i-nodo] │
-├─────────────────────────────────────┤
-│ Bloques 22-102,399: ZONA DE DATOS   │
-│ - Almacena bloques de archivos       │
-│ - Almacena bloques de directorios    │
-│ - Almacena bloques indirectos        │
-└─────────────────────────────────────┘
+```text
+┌─────────────────────────────────────────────────────┐
+│ Bloque 0: SUPERBLOQUE                               │
+│ - Firma mágica ("VFS_INODE_ESCOM")                  │
+│ - Tamaño de bloque (1024) y total de bloques (N)    │
+│ - Total y libres de nodos-i (I = 128)               │
+│ - Total y libres de bloques de datos                │
+│ - Offsets de inicio de cada región                  │
+├─────────────────────────────────────────────────────┤
+│ Bloque 1: BITMAP DE NODOS-I                         │
+│ - 1 bit por nodo-i (0 = libre, 1 = ocupado)         │
+├─────────────────────────────────────────────────────┤
+│ Bloques 2..k: BITMAP DE DATOS                       │
+│ - 1 bit por bloque del área de datos                │
+│ - 0 = libre, 1 = ocupado                            │
+├─────────────────────────────────────────────────────┤
+│ Bloques k+1..m: TABLA DE NODOS-I                    │
+│ - Arreglo contiguo de 128 nodos-i (64 bytes c/u)    │
+│ - Ocupa 8 bloques (16 nodos-i por bloque)           │
+├─────────────────────────────────────────────────────┤
+│ Bloques m+1..r: DIRECTORIO RAÍZ PLANO               │
+│ - 128 entradas de 32 bytes [nombre[28], num_inodo]  │
+│ - Ocupa 4 bloques (32 entradas por bloque)          │
+├─────────────────────────────────────────────────────┤
+│ Bloques r+1..N-1: ÁREA DE DATOS                     │
+│ - Almacena bloques de contenido crudo de archivos   │
+│ - Almacena bloques de índices (simple y doble)      │
+└─────────────────────────────────────────────────────┘
 ```
+
 ## 🚀 Comandos Disponibles
 
 ### 1. Formatear el disco virtual
 
 ```bash
-./fsys format -t <tamaño_en_MB> <nombre_archivo.disc>
-
-**Ejemplo:**
-```bash
-./fsys format -t 100 mi_disco.disc
-```
-
-**Qué hace:**
-- Crea un archivo de 100MB lleno de ceros
-- Inicializa el superbloque
-- Crea la tabla de i-nodos vacía
-- Inicializa el mapa de bits (marcando bloques de metadata como ocupados)
-- Crea el directorio raíz vacío
-
-### 2. Copiar archivo del sistema real al virtual
-
-```bash
-./fsys copy -rv <archivo_origen> <nombre_destino> <disco_virtual.disc>
+./vfs formatear <archivo_disco> <tamano_MB> [-f]
 ```
 
 **Ejemplo:**
+
 ```bash
-./fsys copy -rv cancion.mp3 mi_cancion.mp3 mi_disco.disc
+./vfs formatear sistema.vfs 8
 ```
 
 **Qué hace:**
-- Lee el archivo `cancion.mp3` del sistema real
-- Busca bloques libres en el mapa de bits
-- Divide el archivo en bloques de 1KB
-- Escribe cada bloque en la zona de datos
-- Crea un nuevo i-nodo con los punteros a los bloques
-- Agrega entrada en el directorio raíz: `[mi_cancion.mp3 -> i-nodo #X]`
+
+- Verifica que el tamaño solicitado sea suficiente para alojar las regiones de control y datos
+- Si el archivo ya existe, solicita confirmación antes de sobrescribirlo (o usa `-f` para forzar)
+- Crea el archivo binario inicializado en ceros
+- Inicializa el Superbloque con la firma `"VFS_INODE_ESCOM"`, los mapas de bits, la tabla de nodos-i y el directorio raíz vacío
 
 ---
 
-### 3. Copiar archivo del virtual al sistema real
+### 2. Copiar archivo del sistema real al virtual (`rv`)
 
 ```bash
-./fsys copy -vr <archivo_en_disco> <nombre_salida> <disco_virtual.disc>
+./vfs copiar rv <archivo_disco> <archivo_origen> <archivo_destino>
 ```
 
 **Ejemplo:**
+
 ```bash
-./fsys copy -vr mi_cancion.mp3 cancion_recuperada.mp3 mi_disco.disc
+./vfs copiar rv sistema.vfs ./documento.pdf doc_clase.pdf
 ```
 
 **Qué hace:**
-- Busca `mi_cancion.mp3` en el directorio raíz
-- Obtiene su número de i-nodo
-- Lee el i-nodo y sigue los punteros (directos/indirectos)
-- Lee exactamente los bytes indicados en el atributo "tamaño"
-- Escribe el archivo en el sistema real
 
-**⚠️ Importante:** El archivo recuperado será idéntico al original (sin corrupción).
+- Valida que el nombre no esté duplicado ($\le 27$ caracteres) y que existan nodos-i y bloques libres suficientes (contemplando datos + bloques de índices)
+- Reserva un nodo-i libre en el bitmap
+- Divide el archivo origen en bloques de 1 KB y los escribe en bloques libres del Área de Datos
+- Llena secuencialmente los 10 apuntadores directos, el indirecto simple y el indirecto doble
+- Registra la entrada `[doc_clase.pdf -> nodo-i #X]` en el directorio raíz
+
+---
+
+### 3. Copiar archivo del virtual al sistema real (`vr`)
+
+```bash
+./vfs copiar vr <archivo_disco> <archivo_origen> <archivo_destino>
+```
+
+**Ejemplo:**
+
+```bash
+./vfs copiar vr sistema.vfs doc_clase.pdf ./copia_documento.pdf
+```
+
+**Qué hace:**
+
+- Busca `doc_clase.pdf` en el directorio raíz y obtiene su número de nodo-i
+- Recorre en orden lógico los apuntadores directos, indirecto simple e indirecto doble
+- Escribe exactamente `tamano_bytes` en el archivo de salida del sistema anfitrión
+
+**⚠️ Importante:** El archivo recuperado es bit a bit idéntico al original (`sha256sum` idéntico).
 
 ---
 
 ### 4. Listar archivos en el disco virtual
 
 ```bash
-./fsys listar <disco_virtual.disc>
+./vfs listar <archivo_disco>
 ```
 
 **Ejemplo:**
+
 ```bash
-./fsys listar mi_disco.disc
+./vfs listar sistema.vfs
 ```
 
 **Salida esperada:**
-```
--rw-r--r--  4500 KB  mi_cancion.mp3
--rw-r--r--  1200 KB  documento.txt
--rw-r--r--   800 KB  imagen.jpg
-```
 
-**Qué hace:**
-- Lee el directorio raíz
-- Para cada entrada, lee su i-nodo
-- Muestra permisos, tamaño y nombre
+```text
+Nombre                       | Nodo-i | Tamano (bytes) | Bloques datos   | Bloques indices  | Fecha de creacion
+-----------------------------+--------+----------------+-----------------+------------------+---------------------
+peq.bin                      | 0      | 8192           | 8               | 0                | 2026-12-05 10:15:02
+med.bin                      | 1      | 51200          | 50              | 1                | 2026-12-05 10:15:08
+gra.bin                      | 2      | 614400         | 600             | 3                | 2026-12-05 10:15:14
+-------------------------------------------------------------------------------------------------------------------
+Resumen del Sistema Virtual:
+  Nodos-i libres/totales : 125 / 128
+  Bloques libres/totales : 7514 / 8176 (Area de Datos; Total disco: 8192 bloques)
+  Espacio disponible     : 7694336 bytes (7514.00 KB)
+```
 
 ---
 
 ### 5. Eliminar archivo del disco virtual
 
 ```bash
-./fsys borrar <archivo> <disco_virtual.disc>
+./vfs borrar <archivo_disco> <nombre_archivo_virtual>
 ```
 
 **Ejemplo:**
+
 ```bash
-./fsys borrar mi_cancion.mp3 mi_disco.disc
+./vfs borrar sistema.vfs doc_clase.pdf
 ```
 
 **Qué hace:**
-- Busca el archivo en el directorio raíz
-- Lee su i-nodo
-- Libera todos los bloques de datos (los marca como libres en el mapa de bits)
-- Libera el i-nodo
-- Elimina la entrada del directorio raíz
+
+- Localiza el archivo en el directorio raíz y lee su nodo-i
+- Libera en el mapa de bits de datos todos los bloques directos, los datos + bloque del indirecto simple, y los datos + bloques L2 + bloque L1 del indirecto doble
+- Libera el nodo-i en su mapa de bits, limpia la entrada del directorio raíz y actualiza los contadores del Superbloque
 
 ---
 
 ## 💻 Compilación y Ejecución
 
 ### Requisitos
-- Compilador de C/C++ (GCC o Clang)
+
+- Compilador de C estándar (`gcc` o `clang`)
 - Sistema operativo Unix-like (Linux, macOS, WSL en Windows)
+
+### Estructura del Proyecto
+
+```text
+.
+├── vfs.h                 # Estructuras empaquetadas (Superblock, Inodo, EntradaDirectorio) y prototipos
+├── main.c                # Interfaz de línea de comandos (argc/argv)
+├── sistema_archivos.c    # Operaciones principales (formatear, copiar, borrar, listar) y E/S por bloque
+├── inodo.c               # Gestión de nodos-i, resolución multinivel y liberación de índices
+├── bitmap.c              # Mapas de bits para nodos-i y bloques de datos
+├── directorio.c          # Operaciones sobre el directorio raíz plano
+└── Makefile              # Automatización de compilación
+```
 
 ### Compilar
 
@@ -203,14 +233,9 @@ make
 ```
 
 O manualmente:
-```bash
-gcc -o fsys main.c file_system.c inode.c bitmap.c directory.c -Wall
-```
-
-### Ejecutar
 
 ```bash
-./fsys <comando> [opciones]
+gcc -Wall -Wextra -std=c11 -O2 -o vfs main.c sistema_archivos.c inodo.c bitmap.c directorio.c
 ```
 
 ---
@@ -221,134 +246,79 @@ gcc -o fsys main.c file_system.c inode.c bitmap.c directory.c -Wall
 
 Cuando un archivo excede los 10 bloques directos:
 
-1. **10 KB - 266 KB:** Usa el bloque indirecto simple
-   - El i-nodo apunta a un bloque que contiene 256 punteros
-   - Cada puntero apunta a un bloque de datos
+1. **$\le 10\text{ KB}$ (1 a 10 bloques):** Usa únicamente `directos[0..9]` (`0` bloques de índices).
+2. **$10\text{ KB} - 266\text{ KB}$ (11 a 266 bloques):** Activa `indirecto_simple` (1 bloque índice con 256 apuntadores).
+3. **$266\text{ KB} - 64.26\text{ MB}$ (267 a 65,802 bloques):** Activa `indirecto_doble` (1 bloque índice L1 + hasta 256 bloques índice L2).
 
-2. **266 KB - 64.26 MB:** Usa el bloque indirecto doble
-   - El i-nodo apunta a un bloque con 256 punteros
-   - Cada puntero apunta a OTRO bloque con 256 punteros
-   - Cada uno de esos apunta a bloques de datos
+### Mapas de Bits y Acceso Directo por Bloques
 
-### Mapa de Bits
-
-- Cada bit representa un bloque del disco
-- **1** = bloque ocupado
-- **0** = bloque libre
-- Para encontrar espacio libre, se escanea el mapa bit por bit
-- Se optimiza leyendo palabras completas (32 o 64 bits a la vez)
+- El archivo `.vfs` **nunca se carga completo en RAM**; cada operación posiciona el cursor con `fseek` en múltiplos exactos de 1,024 bytes.
+- El escaneo de bloques libres en `bitmap.c` lee palabras completas de 32 bits (`uint32_t`) para saltar bloques llenos (`0xFFFFFFFF`).
 
 ### Entradas de Directorio
 
-Cada entrada en el directorio raíz contiene:
+Cada entrada en el directorio raíz ocupa 32 bytes exactos:
+
 ```c
-struct directory_entry {
-    char name[256];      // Nombre del archivo
-    uint32_t inode_num;  // Número de i-nodo
-};
+typedef struct {
+    char     nombre[28];   // Hasta 27 caracteres + '\0'
+    uint32_t num_inodo;    // 0xFFFFFFFF si la entrada está libre
+} EntradaDirectorio;
 ```
-
-### Prevención de Corrupción
-
-- Al copiar archivos, se respetan los límites exactos de bytes
-- El último bloque puede tener "padding" (relleno con ceros)
-- El atributo "tamaño" en el i-nodo indica los bytes reales
-- Al extraer, solo se leen los bytes válidos (ignorando el padding)
 
 ---
 
 ## 📊 Ejemplo de Uso Completo
 
 ```bash
-# 1. Crear disco virtual de 100MB
-./fsys format -t 100 test.disc
+# 1. Crear disco virtual de 8 MB
+./vfs formatear sistema.vfs 8
 
-# 2. Copiar un archivo al disco
-./fsys copy -rv documento.pdf archivo1.pdf test.disc
+# 2. Copiar archivos al disco
+./vfs copiar rv sistema.vfs documento.pdf archivo1.pdf
+./vfs copiar rv sistema.vfs foto.jpg imagen.jpg
 
-# 3. Copiar otro archivo
-./fsys copy -rv foto.jpg imagen.jpg test.disc
+# 3. Listar contenido y estadísticas
+./vfs listar sistema.vfs
 
-# 4. Listar contenido del disco
-./fsys listar test.disc
-# Salida:
-# -rw-r--r--  2500 KB  archivo1.pdf
-# -rw-r--r--  1800 KB  imagen.jpg
+# 4. Recuperar un archivo al sistema real
+./vfs copiar vr sistema.vfs archivo1.pdf documento_recuperado.pdf
 
-# 5. Recuperar un archivo
-./fsys copy -vr archivo1.pdf documento_recuperado.pdf test.disc
+# 5. Verificar integridad binaria exacta
+sha256sum documento.pdf documento_recuperado.pdf
 
-# 6. Verificar que son idénticos
-diff documento.pdf documento_recuperado.pdf
-# (no debe mostrar diferencias)
-
-# 7. Eliminar un archivo
-./fsys borrar imagen.jpg test.disc
-
-# 8. Listar nuevamente
-./fsys listar test.disc
-# Salida:
-# -rw-r--r--  2500 KB  archivo1.pdf
+# 6. Eliminar un archivo y liberar bloques
+./vfs borrar sistema.vfs imagen.jpg
+./vfs listar sistema.vfs
 ```
 
 ---
 
 ## 🧪 Consideraciones de Pruebas
 
-### Casos de Prueba Sugeridos
+### Casos de Prueba de Escalonamiento Obligatorio
 
-1. **Archivos pequeños** (< 10 KB): Solo usan punteros directos
-2. **Archivos medianos** (10 KB - 256 KB): Usan indirección simple
-3. **Archivos grandes** (> 256 KB): Usan indirección doble
-4. **Llenar el disco:** Copiar archivos hasta que no haya espacio libre
-5. **Eliminar y reutilizar:** Borrar archivos y verificar que el espacio se libera
-6. **Archivos binarios:** Copiar ejecutables, imágenes, audio (verificar que no se corrompan)
-7. **Archivos de texto:** Verificar que el contenido sea legible tras la recuperación
-
-### Validación de Integridad
-
-Para verificar que un archivo no se corrompió:
-```bash
-# Generar checksum del original
-md5sum documento.pdf > original.md5
-
-# Copiar al disco virtual
-./fsys copy -rv documento.pdf doc.pdf test.disc
-
-# Recuperar del disco
-./fsys copy -vr doc.pdf recuperado.pdf test.disc
-
-# Generar checksum del recuperado
-md5sum recuperado.pdf > recuperado.md5
-
-# Comparar
-diff original.md5 recuperado.md5
-```
+1. **Archivo pequeño ($\le 10\text{ KB}$):** Solo emplea apuntadores directos.
+2. **Archivo mediano ($\approx 50\text{ KB}$):** Activa el apuntador indirecto simple.
+3. **Archivo grande ($\ge 500\text{ KB}$):** Activa el apuntador indirecto doble (nivel 1 y nivel 2).
+4. **Ciclos de escritura/borrado:** Verificar que al borrar todos los archivos los contadores de `Nodos-i libres` y `Bloques libres` regresen exactamente a su valor inicial sin fugas.
+5. **Validaciones:** Nombres duplicados, nombres $> 27$ caracteres, archivos inexistentes y disco lleno.
 
 ---
 
 ## 📚 Conceptos Teóricos Aplicados
 
-Este proyecto demuestra los siguientes conceptos de Sistemas Operativos:
-
-- ✅ **Abstracción de almacenamiento:** Disco físico → Archivo contenedor
-- ✅ **Gestión de bloques:** División del espacio en unidades de 1KB
-- ✅ **I-nodos:** Separación de metadatos y punteros a datos
-- ✅ **Redireccionamiento múltiple:** Directo, simple indirecto, doble indirecto
-- ✅ **Mapa de bits:** Gestión eficiente de espacio libre
-- ✅ **Directorios:** Estructura de nombres y referencias a i-nodos
-- ✅ **Operaciones de archivos:** Crear, leer, escribir, eliminar
-- ✅ **Persistencia:** Información sobrevive al cierre del programa
+- ✅ **Abstracción de almacenamiento:** Disco físico $\rightarrow$ Archivo contenedor binario `.vfs`
+- ✅ **E/S directa por bloque:** Lectura y escritura posicionada mediante `fseek`/`fread`/`fwrite`
+- ✅ **Nodos-i:** Separación de metadatos y apuntadores de bloque
+- ✅ **Redireccionamiento multinivel:** Directo, indirecto simple e indirecto doble
+- ✅ **Mapas de bits:** Control independiente de nodos-i libres y bloques de datos libres
+- ✅ **Directorio plano:** Asociación fija `[nombre -> num_inodo]`
 
 ---
 
-## 🐛 Problemas Conocidos y Limitaciones
+## 🐛 Limitaciones Conocidas
 
-- **No soporta subdirectorios:** Solo existe el directorio raíz
-- **No hay journaling:** Si el programa se interrumpe durante una operación, el disco puede quedar inconsistente
-- **Tamaño máximo de nombre:** 255 caracteres
-- **No hay permisos avanzados:** Solo lectura/escritura básica
-- **Desfragmentación:** No implementada (los archivos pueden quedar dispersos)
-
----
-
+- **Directorio plano:** No soporta jerarquía de subdirectorios; todos los archivos residen en el directorio raíz.
+- **Longitud de nombre:** Máximo 27 caracteres por archivo.
+- **Sin journaling:** Una interrupción abrupta durante la escritura no cuenta con bitácora de recuperación.

@@ -1,16 +1,16 @@
-#include "fsys.h"
+#include "vfs.h"
 #include <stdlib.h>
 #include <string.h>
 
-static void print_usage(const char *prog)
+static void mostrar_uso(const char *prog)
 {
     fprintf(stderr,
             "Uso:\n"
-            "  %s format -t <tamaño_MB> <disco.disc>\n"
-            "  %s copy -rv <origen_real> <destino_virtual> <disco.disc>\n"
-            "  %s copy -vr <origen_virtual> <salida_real> <disco.disc>\n"
-            "  %s listar <disco.disc>\n"
-            "  %s borrar <archivo_virtual> <disco.disc>\n",
+            "  %s formatear <archivo_disco> <tamano_MB> [-f]\n"
+            "  %s copiar rv <archivo_disco> <archivo_origen> <archivo_destino>\n"
+            "  %s copiar vr <archivo_disco> <archivo_origen> <archivo_destino>\n"
+            "  %s borrar <archivo_disco> <nombre_archivo_virtual>\n"
+            "  %s listar <archivo_disco>\n",
             prog, prog, prog, prog, prog);
 }
 
@@ -18,60 +18,85 @@ int main(int argc, char *argv[])
 {
     if (argc < 2)
     {
-        print_usage(argv[0]);
+        mostrar_uso(argv[0]);
         return 1;
     }
 
-    if (strcmp(argv[1], "format") == 0)
+    if (strcmp(argv[1], "formatear") == 0)
     {
-        if (argc != 5 || strcmp(argv[2], "-t") != 0)
+        bool forzar = false;
+        const char *ruta_disco = NULL;
+        const char *tam_str = NULL;
+
+        for (int i = 2; i < argc; i++)
         {
-            print_usage(argv[0]);
+            if (strcmp(argv[i], "-f") == 0)
+            {
+                forzar = true;
+            }
+            else if (!ruta_disco)
+            {
+                ruta_disco = argv[i];
+            }
+            else if (!tam_str)
+            {
+                tam_str = argv[i];
+            }
+            else
+            {
+                mostrar_uso(argv[0]);
+                return 1;
+            }
+        }
+
+        if (!ruta_disco || !tam_str)
+        {
+            mostrar_uso(argv[0]);
             return 1;
         }
-        uint32_t size_mb = (uint32_t)atoi(argv[3]);
-        return (fs_format(argv[4], size_mb) == 0) ? 0 : 1;
+        uint32_t tamano_mb = (uint32_t)atoi(tam_str);
+        return (vfs_formatear(ruta_disco, tamano_mb, forzar) == 0) ? 0 : 1;
     }
 
-    if (strcmp(argv[1], "copy") == 0)
+    if (strcmp(argv[1], "copiar") == 0)
     {
         if (argc != 6)
         {
-            print_usage(argv[0]);
+            mostrar_uso(argv[0]);
             return 1;
         }
-        if (strcmp(argv[2], "-rv") == 0)
+        if (strcmp(argv[2], "rv") == 0)
         {
-            return (fs_copy_rv(argv[3], argv[4], argv[5]) == 0) ? 0 : 1;
+            return (vfs_copiar_rv(argv[3], argv[4], argv[5]) == 0) ? 0 : 1;
         }
-        if (strcmp(argv[2], "-vr") == 0)
+        if (strcmp(argv[2], "vr") == 0)
         {
-            return (fs_copy_vr(argv[3], argv[4], argv[5]) == 0) ? 0 : 1;
+            return (vfs_copiar_vr(argv[3], argv[4], argv[5]) == 0) ? 0 : 1;
         }
-        print_usage(argv[0]);
+        mostrar_uso(argv[0]);
         return 1;
-    }
-
-    if (strcmp(argv[1], "listar") == 0)
-    {
-        if (argc != 3)
-        {
-            print_usage(argv[0]);
-            return 1;
-        }
-        return (fs_list(argv[2]) == 0) ? 0 : 1;
     }
 
     if (strcmp(argv[1], "borrar") == 0)
     {
         if (argc != 4)
         {
-            print_usage(argv[0]);
+            mostrar_uso(argv[0]);
             return 1;
         }
-        return (fs_delete(argv[2], argv[3]) == 0) ? 0 : 1;
+        return (vfs_borrar(argv[2], argv[3]) == 0) ? 0 : 1;
     }
 
-    print_usage(argv[0]);
+    if (strcmp(argv[1], "listar") == 0)
+    {
+        if (argc != 3)
+        {
+            mostrar_uso(argv[0]);
+            return 1;
+        }
+        return (vfs_listar(argv[2]) == 0) ? 0 : 1;
+    }
+
+    mostrar_uso(argv[0]);
     return 1;
 }
