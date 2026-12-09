@@ -1,4 +1,15 @@
-# 📁 Sistema de Archivos Virtual (VFS) Basado en Nodos-i - Proyecto de Sistemas Operativos
+# 📁 Sistema de Archivos Virtual (VFS) Basado en Nodos-i
+
+| Datos Académicos          | Detalle                                                              |
+| :------------------------ | :------------------------------------------------------------------- |
+| **Institución**           | Instituto Politécnico Nacional — Escuela Superior de Cómputo (ESCOM) |
+| **Unidad de Aprendizaje** | Sistemas Operativos                                                  |
+| **Grupo**                 | 4CM1                                                                 |
+| **Profesor**              | Rolando Quintero                                                     |
+| **Integrante 1**          | Uriel González Casiano                                               |
+| **Integrante 2**          | Sebastián Moreno Saenz                                               |
+
+---
 
 ## 📋 Descripción General
 
@@ -176,7 +187,7 @@ Nombre                       | Nodo-i | Tamano (bytes) | Bloques datos   | Bloqu
 -----------------------------+--------+----------------+-----------------+------------------+---------------------
 peq.bin                      | 0      | 8192           | 8               | 0                | 2026-12-05 10:15:02
 med.bin                      | 1      | 51200          | 50              | 1                | 2026-12-05 10:15:08
-gra.bin                      | 2      | 614400         | 600             | 3                | 2026-12-05 10:15:14
+gra.bin                      | 2      | 614400         | 600             | 4                | 2026-12-05 10:15:14
 -------------------------------------------------------------------------------------------------------------------
 Resumen del Sistema Virtual:
   Nodos-i libres/totales : 125 / 128
@@ -217,18 +228,22 @@ Resumen del Sistema Virtual:
 
 ```text
 .
-├── vfs.h                 # Estructuras empaquetadas (Superblock, Inodo, EntradaDirectorio) y prototipos
-├── main.c                # Interfaz de línea de comandos (argc/argv)
-├── sistema_archivos.c    # Operaciones principales (formatear, copiar, borrar, listar) y E/S por bloque
-├── inodo.c               # Gestión de nodos-i, resolución multinivel y liberación de índices
-├── bitmap.c              # Mapas de bits para nodos-i y bloques de datos
-├── directorio.c          # Operaciones sobre el directorio raíz plano
-└── Makefile              # Automatización de compilación
+├── README.md                 # Documentación general del repositorio
+└── Proyecto/
+    ├── vfs.h                 # Estructuras empaquetadas (Superblock, Inodo, EntradaDirectorio) y prototipos
+    ├── main.c                # Interfaz de línea de comandos (argc/argv)
+    ├── sistema_archivos.c    # Operaciones principales (formatear, copiar, borrar, listar) y E/S por bloque
+    ├── inodo.c               # Gestión de nodos-i, resolución multinivel y liberación de índices
+    ├── bitmap.c              # Mapas de bits para nodos-i y bloques de datos
+    ├── directorio.c          # Operaciones sobre el directorio raíz plano
+    ├── Makefile              # Automatización de compilación
+    └── PRUEBAS.md            # Guía rápida de validación y casos de prueba
 ```
 
 ### Compilar
 
 ```bash
+cd Proyecto
 make
 ```
 
