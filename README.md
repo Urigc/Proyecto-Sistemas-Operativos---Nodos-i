@@ -1,4 +1,4 @@
-# 📁 Sistema de Archivos Virtual (VFS) Basado en Nodos-i
+# Sistema de Archivos Virtual (VFS) Basado en Nodos-i
 
 | Datos Académicos          | Detalle                                                              |
 | :------------------------ | :------------------------------------------------------------------- |
@@ -11,11 +11,11 @@
 
 ---
 
-## 📋 Descripción General
+## Descripción General
 
 Este proyecto implementa un **sistema de archivos virtual plano en espacio de usuario** que simula el comportamiento de un medio de almacenamiento secundario mediante un archivo binario contenedor (`.vfs`). El sistema permite formatear discos virtuales, copiar archivos desde y hacia el sistema anfitrión, listar el inventario y eliminar archivos, utilizando **nodos-i con redireccionamiento multinivel**, **mapas de bits** y **acceso directo por bloque** (`fseek` / `fread` / `fwrite`) sin cargar el disco completo en memoria RAM.
 
-## 🎯 Objetivo del Proyecto
+## Objetivo del Proyecto
 
 Desarrollar un sistema de archivos funcional que demuestre los conceptos fundamentales de gestión de almacenamiento persistente:
 
@@ -25,7 +25,7 @@ Desarrollar un sistema de archivos funcional que demuestre los conceptos fundame
 - Operaciones básicas de archivos (`formatear`, `copiar rv/vr`, `listar`, `borrar`)
 - Manejo de espacio libre mediante mapas de bits independientes (nodos-i y bloques de datos)
 
-## 🏗️ Arquitectura del Sistema
+## Arquitectura del Sistema
 
 ### Especificaciones Técnicas
 
@@ -101,7 +101,7 @@ El archivo `.vfs` se organiza internamente en **6 regiones contiguas** a partir 
 └─────────────────────────────────────────────────────┘
 ```
 
-## 🚀 Comandos Disponibles
+## Comandos Disponibles
 
 ### 1. Formatear el disco virtual
 
@@ -164,7 +164,7 @@ El archivo `.vfs` se organiza internamente en **6 regiones contiguas** a partir 
 - Recorre en orden lógico los apuntadores directos, indirecto simple e indirecto doble
 - Escribe exactamente `tamano_bytes` en el archivo de salida del sistema anfitrión
 
-**⚠️ Importante:** El archivo recuperado es bit a bit idéntico al original (`sha256sum` idéntico).
+**Importante:** El archivo recuperado es bit a bit idéntico al original (`sha256sum` idéntico).
 
 ---
 
@@ -217,7 +217,7 @@ Resumen del Sistema Virtual:
 
 ---
 
-## 💻 Compilación y Ejecución
+## Compilación y Ejecución
 
 ### Requisitos
 
@@ -283,7 +283,7 @@ typedef struct {
 
 ---
 
-## 📊 Ejemplo de Uso Completo
+## Ejemplo de Uso Completo
 
 ```bash
 # 1. Crear disco virtual de 8 MB
@@ -309,7 +309,7 @@ sha256sum documento.pdf documento_recuperado.pdf
 
 ---
 
-## 🧪 Consideraciones de Pruebas
+## Consideraciones de Pruebas
 
 ### Casos de Prueba de Escalonamiento Obligatorio
 
@@ -332,7 +332,7 @@ sha256sum documento.pdf documento_recuperado.pdf
 
 ---
 
-## 🐛 Limitaciones Conocidas
+## Limitaciones Conocidas
 
 - **Directorio plano:** No soporta jerarquía de subdirectorios; todos los archivos residen en el directorio raíz.
 - **Longitud de nombre:** Máximo 27 caracteres por archivo.
