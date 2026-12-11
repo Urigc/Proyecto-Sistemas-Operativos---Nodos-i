@@ -19,7 +19,7 @@ Debe compilar sin errores ni warnings y generar `./vfs`.
 ./vfs listar sistema.vfs
 ```
 
-> **Nota:** Anota el número de **Bloques libres/totales** que sale al inicio (`8176 / 8176` en un disco de 8 MB). Al final, cuando borres todo, debe regresar exactamente a ese mismo número.
+> **Nota:** Anota el número de **Bloques libres/totales** que sale al inicio (`8176 / 8176` en un disco de 8 MB). 
 
 Prueba también que pida confirmación si el disco ya existe (presiona `n`) y que `-f` lo sobrescriba directo:
 
