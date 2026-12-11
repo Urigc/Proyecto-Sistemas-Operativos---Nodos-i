@@ -53,21 +53,18 @@ int vfs_formatear(const char *ruta_disco, uint32_t tamano_mb, bool forzar)
     uint64_t tamano_bytes = (uint64_t)tamano_mb * 1024ULL * 1024ULL;
     uint32_t total_bloques = (uint32_t)(tamano_bytes / BLOCK_SIZE);
 
-    /* Cálculo de regiones contiguas */
     uint32_t bm_datos_bytes = (total_bloques + 7) / 8;
     uint32_t bm_datos_blqs = (bm_datos_bytes + BLOCK_SIZE - 1) / BLOCK_SIZE;
     uint32_t inicio_inodos = 2 + bm_datos_blqs;
     uint32_t inicio_dir = inicio_inodos + INODE_TABLE_BLOCKS;
     uint32_t inicio_datos = inicio_dir + ROOT_DIR_BLOCKS;
 
-    /* Validar que exista espacio suficiente para regiones de control + área mínima de datos */
     if (total_bloques <= inicio_datos + 16)
     {
         fprintf(stderr, "Error: Tamano insuficiente para alojar las regiones de control y datos.\n");
         return -1;
     }
 
-    /* Confirmación si el archivo ya existe y no se especificó -f */
     if (!forzar)
     {
         FILE *existente = fopen(ruta_disco, "rb");
@@ -109,7 +106,6 @@ int vfs_formatear(const char *ruta_disco, uint32_t tamano_mb, bool forzar)
     sb.root_dir_blocks = ROOT_DIR_BLOCKS;
     sb.data_area_start = inicio_datos;
 
-    /* Inicializar el archivo binario completo en ceros */
     uint8_t ceros[BLOCK_SIZE] = {0};
     for (uint32_t i = 0; i < total_bloques; i++)
     {
@@ -152,7 +148,6 @@ int vfs_copiar_rv(const char *ruta_disco, const char *ruta_origen_real, const ch
     if (!disco)
         return -1;
 
-    /* Rechazar nombres duplicados */
     if (dir_buscar(disco, &sb, nombre_destino_virtual, NULL) == 0)
     {
         fprintf(stderr, "Error: Ya existe un archivo llamado '%s' en el directorio raiz.\n", nombre_destino_virtual);
@@ -186,7 +181,6 @@ int vfs_copiar_rv(const char *ruta_disco, const char *ruta_origen_real, const ch
     uint32_t bloques_idx = inodo_calcular_bloques_indices(bloques_datos);
     uint32_t bloques_totales = bloques_datos + bloques_idx;
 
-    /* Validar disponibilidad de nodo-i y de bloques (datos + índices indirectos) */
     if (sb.free_inodes == 0)
     {
         fprintf(stderr, "Error: No hay nodos-i libres disponibles.\n");
