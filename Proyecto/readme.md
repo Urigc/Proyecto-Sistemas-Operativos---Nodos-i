@@ -1,4 +1,4 @@
-# 🧪 Guía de Pruebas — Proyecto VFS con Nodos-i
+# Guía de Pruebas — Proyecto VFS con Nodos-i
 
 Pasos para compilar y verificar todos los criterios de la rúbrica antes de la revisión presencial.
 
