@@ -28,7 +28,6 @@
 
 #pragma pack(push, 1)
 
-/* Región 1: Superbloque (Bloque 0 - 1024 bytes exactos) */
 typedef struct
 {
     char magic[MAGIC_LEN];      /* "VFS_INODE_ESCOM" */
@@ -52,7 +51,6 @@ typedef struct
     uint8_t padding[952]; /* Completa 1024 bytes */
 } Superblock;
 
-/* Región 4: Estructura del Nodo-i (64 bytes exactos) */
 typedef struct
 {
     uint32_t ocupado : 1;               /* 0 = libre, 1 = ocupado */
@@ -64,7 +62,6 @@ typedef struct
     uint32_t indirecto_doble;           /* 1 apuntador indirecto doble (+64 MB) */
 } Inodo;
 
-/* Región 5: Entrada del Directorio Raíz Plano (32 bytes exactos) */
 typedef struct
 {
     char nombre[MAX_FILENAME_LEN + 1]; /* Máx. 27 caracteres + '\0' */
