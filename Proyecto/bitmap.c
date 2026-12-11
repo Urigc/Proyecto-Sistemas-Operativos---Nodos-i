@@ -1,14 +1,13 @@
 #include "vfs.h"
 #include <string.h>
 
-/* ==================== BITMAP DE NODOS-I (Región 2: Bloque 1) ==================== */
 
 int bitmap_inodos_init(FILE *fp, const Superblock *sb)
 {
     uint8_t bloque[BLOCK_SIZE];
     memset(bloque, 0, BLOCK_SIZE);
 
-    /* Marcar bits >= total_inodes como ocupados (1) para evitar asignaciones fuera de rango */
+    /* bits >= total_inodes como ocupados (1) para evitar asignaciones fuera de rango */
     for (uint32_t idx = sb->total_inodes; idx < BLOCK_SIZE * 8; idx++)
     {
         bloque[idx / 8] |= (uint8_t)(1U << (idx % 8));
@@ -67,7 +66,6 @@ int bitmap_inodos_reservar(FILE *fp, Superblock *sb, uint32_t *num_inodo_out)
     return -1;
 }
 
-/* ==================== BITMAP DE DATOS (Región 3: Bloques 2..k) ==================== */
 
 int bitmap_datos_init(FILE *fp, const Superblock *sb)
 {
